@@ -1,0 +1,257 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cosmic Tree PRO</title>
+<style>
+*{margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#02020b}
+canvas{width:100%;height:100%;display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById("c");
+const ctx=c.getContext("2d");
+let W,H,D,branches=[],blooms=[],stars=[],particles=[];
+let start=performance.now();
+
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+function resize(){
+ D=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;
+ c.width=W*D;c.height=H*D;
+ ctx.setTransform(D,0,0,D,0,0);
+ createTree();
+ createStars();
+}
+addEventListener("resize",resize);
+
+function createTree(){
+ branches=[];blooms=[];
+ const base=H*.72;
+ const scale=Math.min(W,H)/500;
+
+ function grow(x,y,len,angle,depth,delay,width){
+  let x2=x+Math.cos(angle)*len;
+  let y2=y+Math.sin(angle)*len;
+
+  branches.push({
+   x,y,x2,y2,delay,
+   width,depth,
+   color:rand(0,1)
+  });
+
+if(depth<=0){
+   if(Math.random()<0.22){
+    blooms.push({
+     x:x2,
+     y:y2,
+     delay:delay+300,
+     size:rand(2.5,4.5)
+    });
+   }
+   return;
+}
+
+  let spread=rand(.35,.62);
+  let factor=rand(.68,.79);
+
+  grow(x2,y2,len*factor,angle-spread,
+       depth-1,delay+rand(100,190),width*.72);
+
+  grow(x2,y2,len*factor,angle+spread,
+       depth-1,delay+rand(100,190),width*.72);
+
+  if(depth>=4 && Math.random()>.48){
+   grow(x2,y2,len*.72,
+        angle+rand(-.25,.25),
+        depth-2,delay+250,width*.65);
+  }
+ }
+
+ grow(W/2,base,Math.min(W,H)*.25,-Math.PI/2,9,0,7*scale);
+
+ // Beautiful spreading roots
+ for(let i=0;i<15;i++){
+  let a=rand(.15,Math.PI-.15);
+  let len=rand(30,95)*scale;
+  let x2=W/2+Math.cos(a)*len;
+  let y2=base+Math.sin(a)*len*.48;
+  branches.push({
+   x:W/2,y:base,x2,y2,
+   delay:1000+i*35,width:rand(1,2.5)*scale,
+   depth:10,color:0
+  });
+ }
+}
+
+function createStars(){
+ stars=[];
+ for(let i=0;i<190;i++){
+  stars.push({
+   x:rand(0,W),y:rand(0,H),
+   r:rand(.3,1.5),phase:rand(0,6.28)
+  });
+ }
+ for(let i=0;i<70;i++){
+  particles.push({
+   x:rand(0,W),y:rand(H*.2,H*.9),
+   vx:rand(-.15,.15),vy:rand(-.45,-.08),
+   size:rand(.5,2),life:rand(0,100)
+  });
+ }
+}
+
+function glow(x,y,r,color,alpha=1){
+ ctx.globalAlpha=alpha;
+ ctx.shadowBlur=r*4;
+ ctx.shadowColor=color;
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ ctx.arc(x,y,r,0,Math.PI*2);
+ ctx.fill();
+ ctx.shadowBlur=0;
+ ctx.globalAlpha=1;
+}
+
+function background(t){
+ let bg=ctx.createRadialGradient(W/2,H*.5,5,W/2,H*.5,H);
+ bg.addColorStop(0,"#17102c");
+ bg.addColorStop(.45,"#080718");
+ bg.addColorStop(1,"#010108");
+ ctx.fillStyle=bg;
+ ctx.fillRect(0,0,W,H);
+
+ for(let s of stars){
+  let a=.2+.8*(.5+.5*Math.sin(t*.001+s.phase));
+  glow(s.x,s.y,s.r,"#c5d9ff",a);
+ }
+}
+
+function drawGround(t){
+ let x=W/2,y=H*.725;
+ let pulse=Math.sin(t*.002)*4;
+
+ // Ground light
+ let g=ctx.createRadialGradient(x,y,1,x,y,150);
+ g.addColorStop(0,"rgba(255,60,220,.18)");
+ g.addColorStop(1,"rgba(50,40,255,0)");
+ ctx.fillStyle=g;
+ ctx.fillRect(x-160,y-60,320,120);
+
+ for(let i=0;i<9;i++){
+  let radius=24+i*20+((t*.018+i*12)%12);
+  ctx.beginPath();
+  ctx.ellipse(x,y,radius,6+i*3+pulse*.1,0,0,Math.PI*2);
+  ctx.strokeStyle=`hsla(${280+i*17},100%,70%,${.5-i*.035})`;
+  ctx.lineWidth=1.2;
+  ctx.shadowBlur=12;
+  ctx.shadowColor="#bd4bff";
+  ctx.stroke();
+ }
+ ctx.shadowBlur=0;
+}
+
+function drawBranches(t){
+ for(let b of branches){
+  let p=Math.max(0,Math.min(1,(t-b.delay)/750));
+  if(p<=0)continue;
+
+  let x=b.x+(b.x2-b.x)*p;
+  let y=b.y+(b.y2-b.y)*p;
+
+  let color=b.depth>6?"#b87b38":
+            b.depth>3?"#c4a052":"#65dca0";
+
+  ctx.beginPath();
+  ctx.moveTo(b.x,b.y);
+  ctx.lineTo(x,y);
+  ctx.lineWidth=Math.max(.55,b.width);
+  ctx.lineCap="round";
+  ctx.strokeStyle=color;
+  ctx.shadowBlur=b.depth<4?9:4;
+  ctx.shadowColor=b.depth<4?"#40ffb4":"#e3a04c";
+  ctx.stroke();
+ }
+ ctx.shadowBlur=0;
+}
+
+function drawFlowers(t){
+ const colors=["#ff4dcb","#f8a4ff","#a65cff",
+               "#69eaff","#ff7d9d"];
+
+ for(let b of blooms){
+  let p=Math.min(1,Math.max(0,(t-b.delay)/600));
+  if(p<=0)continue;
+
+  let color=colors[Math.floor((b.x*7+b.y*3)%colors.length)];
+
+  for(let i=0;i<6;i++){
+   let a=i*Math.PI/3;
+   let x=b.x+Math.cos(a)*b.size*1.5*p;
+   let y=b.y+Math.sin(a)*b.size*1.5*p;
+
+   ctx.beginPath();
+   ctx.ellipse(x,y,b.size*.7*p,b.size*1.15*p,a,0,Math.PI*2);
+   ctx.fillStyle=color;
+   ctx.shadowBlur=13;
+   ctx.shadowColor=color;
+   ctx.fill();
+  }
+  glow(b.x,b.y,1.7*p,"#fff5d9");
+ }
+ ctx.shadowBlur=0;
+}
+
+function drawParticles(t){
+ for(let p of particles){
+  p.x+=p.vx;
+  p.y+=p.vy;
+  p.life+=.01;
+  if(p.y<0 || p.x<0 || p.x>W){
+   p.x=rand(0,W);
+   p.y=H*.8;
+  }
+  let a=.3+.5*Math.sin(p.life*2);
+  glow(p.x,p.y,p.size,"#d47aff",a);
+ }
+}
+function drawBirds(t){
+ for(let i=0;i<5;i++){
+  let x=((t*.035+i*190)%(W+200))-100;
+  let y=H*.22+Math.sin(t*.002+i*2)*35+i*22;
+  let wing=Math.sin(t*.015+i)*7;
+
+  ctx.strokeStyle="#d9eaff";
+  ctx.lineWidth=1.8;
+  ctx.lineCap="round";
+
+  ctx.beginPath();
+  ctx.moveTo(x-9,y+wing);
+  ctx.quadraticCurveTo(x-4,y-7,x,y);
+  ctx.quadraticCurveTo(x+4,y-7,x+9,y+wing);
+  ctx.stroke();
+ }
+}
+function animate(now){
+ let t=now-start;
+ background(t);
+ drawGround(t);
+ drawBranches(t);
+ drawFlowers(t);
+ drawParticles(t);
+ drawBirds(t);
+ requestAnimationFrame(animate);
+}
+
+resize();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
+
